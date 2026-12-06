@@ -529,10 +529,13 @@ final class ProfileManager: ObservableObject {
     func show(_ error: Error) {
         if error is OpeningJournalError { needsOpeningReview = true; openingReviewErrorProvider = { L10n.text("review.journalDetail") } }
         lastErrorProvider = {
-            (error as? ProfileError)?.errorDescription ?? (error as? EnvironmentError)?.errorDescription
-                ?? (error as? SwitchingError)?.errorDescription ?? (error as? AccountSetupError)?.errorDescription
-                ?? (error as? OpeningJournalError)?.errorDescription
-                ?? (error as? AccountOpeningError)?.errorDescription ?? L10n.text("message.944d592a28")
+            if let message = (error as? ProfileError)?.errorDescription { return message }
+            if let message = (error as? EnvironmentError)?.errorDescription { return message }
+            if let message = (error as? SwitchingError)?.errorDescription { return message }
+            if let message = (error as? AccountSetupError)?.errorDescription { return message }
+            if let message = (error as? OpeningJournalError)?.errorDescription { return message }
+            if let message = (error as? AccountOpeningError)?.errorDescription { return message }
+            return L10n.text("message.944d592a28")
         }
         errorMessage = lastErrorProvider?()
     }

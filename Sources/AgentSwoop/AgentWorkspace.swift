@@ -6,6 +6,11 @@ import CodexSwoopCore
 
 /// Startup migration from CodexSwoop. Runs once per launch before the Codex store is opened.
 enum AgentStartup {
+    private struct UncheckedDefaults: @unchecked Sendable {
+        let value: UserDefaults
+        init(_ value: UserDefaults) { self.value = value }
+    }
+
     struct Result {
         let codexRoot: URL
         let migration: MigrationResult?
@@ -22,10 +27,10 @@ enum AgentStartup {
         let box = ResultBox()
         let semaphore = DispatchSemaphore(value: 0)
         // UserDefaults is documented as thread-safe; it is only written by the migration here.
-        nonisolated(unsafe) let target = defaults
+        let target = UncheckedDefaults(defaults)
         Task.detached {
             do {
-                let migration = try await service.run(newDefaults: target, seedProviders: [.claudeDesktop, .claudeCode])
+                let migration = try await service.run(newDefaults: target.value, seedProviders: [.claudeDesktop, .claudeCode])
                 box.set(.success(migration))
             } catch { box.set(.failure(error)) }
             semaphore.signal()

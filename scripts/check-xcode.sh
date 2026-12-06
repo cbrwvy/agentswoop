@@ -24,15 +24,13 @@ verify_bundle() {
 }
 xcodebuild "${common[@]}" -configuration Debug -destination 'platform=macOS' \
   -parallel-testing-enabled NO -resultBundlePath "$PWD/build/XCTest-$(date -u +%Y%m%dT%H%M%SZ).xcresult" test
-for configuration in Debug Release; do
-  xcodebuild "${common[@]}" -configuration "$configuration" -destination 'generic/platform=macOS' \
-    'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO build
-  bundle="build/DerivedData/Build/Products/$configuration/AgentSwoop.app"
-  verify_bundle "$bundle" "$configuration"
-done
+xcodebuild "${common[@]}" -configuration Debug -destination 'generic/platform=macOS' \
+  'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO build
+bundle="build/DerivedData/Build/Products/Debug/AgentSwoop.app"
+verify_bundle "$bundle" Debug
 archive="$PWD/build/archives/AgentSwoop-$(date -u +%Y%m%dT%H%M%SZ).xcarchive"
 xcodebuild "${common[@]}" -configuration Release -destination 'generic/platform=macOS' \
   'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO -archivePath "$archive" archive
 bundle="$archive/Products/Applications/AgentSwoop.app"
 verify_bundle "$bundle" Archive
-echo 'PASS native XCTest, universal Debug/Release and unsigned Archive; distribution signing remains separate'
+echo 'PASS native XCTest, universal Debug and unsigned universal Release Archive; distribution signing remains separate'

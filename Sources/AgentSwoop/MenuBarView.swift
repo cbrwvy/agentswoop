@@ -78,11 +78,11 @@ struct MenuBarView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                    .padding(.trailing, scrollTrailingMargin)
                     .background(GeometryReader { geometry in
                         Color.clear.preference(key: PopoverListContentHeightKey.self, value: geometry.size.height)
                     })
                 }
-                .contentMargins(.trailing, scrollTrailingMargin, for: .scrollContent)
                 .padding(.leading, MenuMetrics.popoverHorizontalPadding)
                 .padding(.trailing, MenuMetrics.scrollViewTrailingMargin)
                 .onPreferenceChange(PopoverListContentHeightKey.self) { height in

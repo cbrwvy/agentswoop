@@ -142,7 +142,7 @@ final class UsageIndependenceTests: XCTestCase {
         XCTAssertTrue(menu.contains("ScrollViewReader") && menu.contains("scrollTopID"), "popover resets scroll to top on open")
         XCTAssertTrue(menu.contains("NSPopover.willShowNotification") && menu.contains("NSPopover.didShowNotification"))
         XCTAssertTrue(menu.contains(".clipped()"), "scroll area is clipped between fixed header and footer")
-        XCTAssertTrue(menu.contains("contentMargins(.trailing, scrollTrailingMargin, for: .scrollContent)"), "scroll view reserves trailing space for vertical scrollbar")
+        XCTAssertTrue(menu.contains(".padding(.trailing, scrollTrailingMargin)"), "scroll view reserves trailing space for vertical scrollbar")
         XCTAssertTrue(menu.contains("preferredScrollerStyleDidChangeNotification"), "popover adapts to overlay and always-visible macOS scrollbar preferences")
         let usageView = try source("Sources/AgentSwoop/UsageModelView.swift")
         XCTAssertTrue(usageView.contains("model.sourceLabel") && usageView.contains(".layoutPriority(1)"), "usage source labels keep priority over truncation")

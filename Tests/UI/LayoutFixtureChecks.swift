@@ -193,9 +193,10 @@ import CodexSwoopCore
                                 }
                             }
                         }
-                    }.padding(.vertical, 2)
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.trailing, trailingMargin)
                 }
-                .contentMargins(.trailing, trailingMargin, for: .scrollContent)
                 .padding(.leading, MenuMetrics.popoverHorizontalPadding)
                 .padding(.trailing, MenuMetrics.scrollViewTrailingMargin)
                 .frame(height: scrolling ? maxHeight : nil)
@@ -306,17 +307,25 @@ import CodexSwoopCore
                     guard docFrame.width <= clipFrame.width + 0.5 else {
                         fatalError("Horizontal overflow in \(name) \(width) \(styleLabel): docW=\(docFrame.width) clipW=\(clipFrame.width)")
                     }
-                    let clearance = scrollerFrame.minX - docFrame.maxX
-                    guard clearance >= MenuMetrics.scrollbarClearance - 0.5 else {
-                        fatalError("Scrollbar overlaps scroll content in \(name) \(width) \(styleLabel): docMaxX=\(docFrame.maxX) scrollerMinX=\(scrollerFrame.minX) clearance=\(clearance)")
+                    // Verify the vertical scrollbar stays at the outer trailing edge of the scroll view
+                    // and never overlaps any profile menu (⋯) or action button inside the scroll content.
+                    guard scrollerFrame.maxX >= host.bounds.maxX - MenuMetrics.scrollViewTrailingMargin - 1.5 else {
+                        fatalError("Vertical scrollbar unexpectedly inset in \(name) \(width) \(styleLabel): scrollerMaxX=\(scrollerFrame.maxX) hostMaxX=\(host.bounds.maxX)")
                     }
-                    // Verify every NativeAccountMenu (⋯) button stays strictly left of the vertical scrollbar.
                     let menus = findViews(NSPopUpButton.self, in: sv)
                     guard !menus.isEmpty else { fatalError("Expected profile menu buttons in \(name)") }
                     for menuButton in menus {
                         let btnFrame = menuButton.convert(menuButton.bounds, to: host)
                         guard btnFrame.maxX <= scrollerFrame.minX - MenuMetrics.scrollbarClearance + 0.5 else {
                             fatalError("Scrollbar overlaps profile menu button in \(name) \(width) \(styleLabel): btnMaxX=\(btnFrame.maxX) scrollerMinX=\(scrollerFrame.minX)")
+                        }
+                    }
+                    let buttons = findViews(NSButton.self, in: sv)
+                    guard !buttons.isEmpty else { fatalError("Expected action buttons in \(name)") }
+                    for button in buttons {
+                        let btnFrame = button.convert(button.bounds, to: host)
+                        guard btnFrame.maxX <= scrollerFrame.minX - MenuMetrics.scrollbarClearance + 0.5 else {
+                            fatalError("Scrollbar overlaps button in \(name) \(width) \(styleLabel): btnMaxX=\(btnFrame.maxX) scrollerMinX=\(scrollerFrame.minX)")
                         }
                     }
 

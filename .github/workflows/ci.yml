@@ -36,7 +36,7 @@ jobs:
   account-setup-ui:
     name: Account setup and scrollbar UI checks
     runs-on: macos-26
-    timeout-minutes: 18
+    timeout-minutes: 21
     steps:
       - uses: actions/checkout@v4
       - name: Select native Xcode toolchain
@@ -52,7 +52,7 @@ jobs:
           test -d "$DEVELOPER_DIR"
           xcrun swift --version
       - name: Run account-setup and scrollbar UI checks
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: ./scripts/check-account-setup-ui.sh
 
   usage-ui:

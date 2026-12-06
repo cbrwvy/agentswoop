@@ -33,10 +33,10 @@ jobs:
         timeout-minutes: 17
         run: ./scripts/check.sh --require-xctest
 
-  ui-checks:
-    name: Offscreen UI and scrollbar checks
+  account-setup-ui:
+    name: Account setup and scrollbar UI checks
     runs-on: macos-26
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - name: Select native Xcode toolchain
@@ -51,8 +51,28 @@ jobs:
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           test -d "$DEVELOPER_DIR"
           xcrun swift --version
-      - name: Run offscreen UI and scrollbar rendering suites
-        timeout-minutes: 9
+      - name: Run account-setup and scrollbar UI checks
+        timeout-minutes: 15
+        run: ./scripts/check-account-setup-ui.sh
+
+  usage-ui:
+    name: Usage rendering UI checks
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select native Xcode toolchain
+        timeout-minutes: 3
         run: |
-          ./scripts/check-account-setup-ui.sh
-          ./scripts/check-usage-ui.sh
+          best_xcode="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$best_xcode" ] && [ -d "$best_xcode/Contents/Developer" ]; then
+            export DEVELOPER_DIR="$best_xcode/Contents/Developer"
+          else
+            export DEVELOPER_DIR="$(xcode-select -p)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          test -d "$DEVELOPER_DIR"
+          xcrun swift --version
+      - name: Run usage UI rendering checks
+        timeout-minutes: 7
+        run: ./scripts/check-usage-ui.sh

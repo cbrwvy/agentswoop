@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in AgentSwoop
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug!
+        **Privacy reminder:** Never paste API keys, tokens, cookies, credentials, real account emails, or private paths. Use fictional profile names and **Settings › Diagnostics › Copy Diagnostics** for redacted output.
+  - type: input
+    id: version
+    attributes:
+      label: AgentSwoop Version & Build
+      placeholder: "e.g., 2.8.1 (20)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS Version & Hardware
+      placeholder: "e.g., macOS 15.3 on Apple Silicon (M3)"
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Affected Provider / Area
+      options:
+        - General / Menu Bar UI
+        - Codex
+        - Claude Desktop
+        - Claude Code CLI
+        - Cursor
+        - Antigravity
+        - Usage Monitoring / Alerts
+        - Build / Packaging
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open AgentSwoop from the menu bar
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted Diagnostics (Optional)
+      description: Paste output from Settings › Diagnostics › Copy Diagnostics (verify no private info is included).
+      render: text

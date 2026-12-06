@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest an improvement or new provider integration
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AgentSwoop prioritizes local-first privacy, version independence, always-available launching, and zero credential extraction.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: Describe what workflow you are trying to solve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should AgentSwoop handle this? For a new AI provider, please link official vendor documentation on profile/config isolation if available.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any workarounds or trade-offs you considered.

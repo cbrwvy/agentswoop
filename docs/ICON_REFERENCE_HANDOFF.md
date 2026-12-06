@@ -1,0 +1,9 @@
+# User-selected Dual Spark 02 icon handoff
+
+Implemented the user's attached Dual Spark 02 reference as reproducible editable geometry. The app icon uses two solid pixel sparks, two opposing stepped arcs, a warm dark tile and subtle bloom. The independent Menu Bar template follows the rotated composition from the reference. App sizes cover 16–1024px; native menu assets are 18/36px, with an additional reusable 24px master.
+
+Local Release 0.1.0 build 3 is installed at `/Applications/CodexSwoop.app` and running. The existing local ad hoc signature was retained as the signing strategy. Release compilation, deep/strict signature checks, resource checks for the Release and installed bundles, formatting/plist checks, and deterministic regeneration of 20 resource files passed. Asset checks verify foreground color and exact area, dimensions, complete ICNS slots, binary template alpha, filled spark centers, four separate shapes and the Menu Bar orientation.
+
+Verified backups and evidence are under `build/research/dual-spark-reference/`: `CodexSwoop-before.app`, `CodexSwoop-displaced.app`, `metadata-before`, `backup-manifest.json`, `installation-result.json`, `postflight-result.json`, and `verification-summary.json`. Replacement used the existing guarded update script and atomic swap. Only installed Swoop exited normally and reopened. Official Codex instances received no lifecycle actions. User metadata, preferences, environment directory identities and official GUI process generations matched their fresh baseline after reopening. Credentials, Keychain and authorization were not accessed or changed.
+
+Previews: `build/branding/dual-spark/AppIcon-512.png` and `Preview.png`. Source and reproduction details: [BRANDING.md](BRANDING.md). Finder/Dock caches were not cleared; the installed resources were verified byte for byte.

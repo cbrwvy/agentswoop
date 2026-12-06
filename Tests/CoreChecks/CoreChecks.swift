@@ -62,6 +62,13 @@ actor TestDriver: AccountSwitchingDriver {
 
 @main
 struct CoreChecks {
+    @MainActor private static var passed = 0
+    @MainActor private static var failures = 0
+    @MainActor @Sendable private static func run(_ name: String, _ body: @MainActor @Sendable () async throws -> Void) async {
+        do { try await body(); passed += 1; print("PASS \(name)") }
+        catch { failures += 1; print("FAIL \(name): \(error)") }
+    }
+
     @MainActor static func main() async {
         L10n.setSessionLanguage(.english)
         if ProcessInfo.processInfo.arguments.contains("--opening-journal-worker") {
@@ -85,12 +92,8 @@ struct CoreChecks {
             do { try await previewRealReplacement() } catch { print("NO-GO: \(error)"); exit(1) }
             return
         }
-        var passed = 0
-        var failures = 0
-        func run(_ name: String, _ body: @MainActor () async throws -> Void) async {
-            do { try await body(); passed += 1; print("PASS \(name)") }
-            catch { failures += 1; print("FAIL \(name): \(error)") }
-        }
+        passed = 0
+        failures = 0
         let fm = FileManager.default
         let base = URL(fileURLWithPath: "/private/tmp/codexswoop-checks-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: base) }

@@ -12,13 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select and verify native Xcode toolchain
         run: |
-          if [ -d /Applications/Xcode_16.4.app/Contents/Developer ]; then
-            echo "DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer" >> "$GITHUB_ENV"
-            export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+          ls -d /Applications/Xcode*.app || true
+          best_xcode="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$best_xcode" ] && [ -d "$best_xcode/Contents/Developer" ]; then
+            export DEVELOPER_DIR="$best_xcode/Contents/Developer"
           else
             export DEVELOPER_DIR="$(xcode-select -p)"
-            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          echo "Selected DEVELOPER_DIR=$DEVELOPER_DIR"
           test -d "$DEVELOPER_DIR"
           xcodebuild -version
           xcrun swift --version

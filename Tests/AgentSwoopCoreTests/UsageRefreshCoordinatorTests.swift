@@ -47,7 +47,7 @@ final class ScriptedUsageProvider: UsageProvider, @unchecked Sendable {
         defer { finish() }
         while isGated() {
             if honors && Task.isCancelled { return .failure(UsageReadFailure(.unavailable(.timeout), diagnostic: "cancelled")) }
-            if honors { try? await Task.sleep(for: .milliseconds(1)) } else { blockBriefly() }
+            if honors { try? await Task.sleep(nanoseconds: 1_000_000) } else { blockBriefly() }
         }
         return run(target, number)
     }
@@ -99,7 +99,11 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
     }
 
     private func harness(policy: UsageRefreshCoordinator.Policy = UsageRefreshCoordinator.Policy(),
-                         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+                         sleep: @escaping @Sendable (Duration) async throws -> Void = { duration in
+                             let (seconds, attoseconds) = duration.components
+                             let nanos = UInt64(max(0, seconds)) &* 1_000_000_000 &+ UInt64(max(0, attoseconds) / 1_000_000_000)
+                             try await Task.sleep(nanoseconds: nanos)
+                         },
                          codexScript: ScriptedUsageProvider.Script? = nil,
                          claudeScript: ScriptedUsageProvider.Script? = nil) -> Harness {
         let codex = ScriptedUsageProvider(source: .codexAppServer, script: codexScript ?? okScript())
@@ -117,7 +121,7 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
         let end = Date().addingTimeInterval(timeout)
         while !condition() {
             if Date() > end { return XCTFail(message) }
-            try? await Task.sleep(for: .milliseconds(2))
+            try? await Task.sleep(nanoseconds: 2_000_000)
         }
     }
 
@@ -238,7 +242,7 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.coordinator.snapshot(for: target.subject)?.isRefreshing, false)
         h.codex.setGated(false)
         await eventually("provider unwound") { h.codex.inFlight == 0 }
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(nanoseconds: 20_000_000)
         XCTAssertNil(h.coordinator.snapshot(for: target.subject)?.measurement, "the straddling attempt's answer is ignored")
         XCTAssertEqual(h.coordinator.snapshot(for: target.subject)?.availability, .pending)
     }
@@ -436,7 +440,7 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
         XCTAssertFalse(h.coordinator.isRunning(target.subject), "the main actor was never blocked")
         h.codex.setGated(false)
         await eventually("stuck read finally returns") { h.codex.inFlight == 0 }
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(nanoseconds: 20_000_000)
         XCTAssertEqual(h.coordinator.snapshot(for: target.subject)?.availability, .unavailable(.timeout), "its late answer is dropped")
         XCTAssertNil(h.coordinator.snapshot(for: target.subject)?.measurement)
     }
@@ -464,7 +468,7 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
         XCTAssertNil(h.coordinator.snapshot(for: moved.subject))
         h.codex.setGated(false)
         await eventually("unwound") { h.codex.inFlight == 0 }
-        try? await Task.sleep(for: .milliseconds(20))
+        try? await Task.sleep(nanoseconds: 20_000_000)
         XCTAssertNil(h.coordinator.snapshot(for: moved.subject))
         XCTAssertNil(h.coordinator.nextDue(moved.subject))
     }
@@ -500,7 +504,11 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
     func testTheLoopRunsTicksUntilStopped() async {
         let ticks = TickCounter()
         let h = harness(sleep: { duration in
-            if duration == .seconds(15) { await ticks.hit(); try await Task.sleep(for: .milliseconds(1)) } else { try await Task.sleep(for: duration) }
+            if duration == .seconds(15) { await ticks.hit(); try await Task.sleep(nanoseconds: 1_000_000) } else {
+                let (seconds, attoseconds) = duration.components
+                let nanos = UInt64(max(0, seconds)) &* 1_000_000_000 &+ UInt64(max(0, attoseconds) / 1_000_000_000)
+                try await Task.sleep(nanoseconds: nanos)
+            }
         })
         let target = claudeTarget()
         h.coordinator.setTargets([target])
@@ -509,7 +517,7 @@ final class UsageRefreshCoordinatorTests: XCTestCase {
         h.coordinator.stop()
         let calls = h.claude.totalCalls
         clock.advance(10_000)
-        try? await Task.sleep(for: .milliseconds(30))
+        try? await Task.sleep(nanoseconds: 30_000_000)
         XCTAssertEqual(h.claude.totalCalls, calls, "stopped means stopped")
         XCTAssertFalse(h.coordinator.isRunning(target.subject))
         let seen = await ticks.count
@@ -552,7 +560,7 @@ final class AntigravityUsageSchedulingTests: XCTestCase {
         let agy = ScriptedUsageProvider(source: .antigravityCLI, script: script ?? ok())
         let codex = ScriptedUsageProvider(source: .codexAppServer, script: ok())
         let clock = self.clock
-        return Harness(coordinator: UsageRefreshCoordinator(providers: [agy, codex], now: { clock.now }, sleep: { try await Task.sleep(for: $0) }), agy: agy, codex: codex)
+        return Harness(coordinator: UsageRefreshCoordinator(providers: [agy, codex], now: { clock.now }), agy: agy, codex: codex)
     }
 
     func testRefreshesAboutEveryFiveMinutesFromTheEndOfTheLastRead() async {
@@ -616,7 +624,7 @@ final class AntigravityUsageSchedulingTests: XCTestCase {
         let coordinator = UsageRefreshCoordinator(providers: [h.agy, h.codex], policy: policy, now: { [clock] in clock.now })
         coordinator.setTargets([a, c])
         coordinator.tick()
-        try? await Task.sleep(for: .milliseconds(50))
+        try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(h.agy.inFlight + h.codex.inFlight, 1, "one subprocess at a time across providers")
         h.agy.setGated(false); h.codex.setGated(false)
         await coordinator.waitForIdle()

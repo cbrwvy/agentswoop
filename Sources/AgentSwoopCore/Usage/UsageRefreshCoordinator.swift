@@ -98,7 +98,11 @@ public final class UsageRefreshCoordinator {
 
     public init(providers: [any UsageProvider], policy: Policy = Policy(),
                 now: @escaping @Sendable () -> Date = { Date() },
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+                sleep: @escaping @Sendable (Duration) async throws -> Void = { duration in
+                    let (seconds, attoseconds) = duration.components
+                    let nanos = UInt64(max(0, seconds)) &* 1_000_000_000 &+ UInt64(max(0, attoseconds) / 1_000_000_000)
+                    try await Task.sleep(nanoseconds: nanos)
+                }) {
         self.providers = Dictionary(uniqueKeysWithValues: providers.map { ($0.source, $0) })
         self.policy = policy; self.now = now; self.sleep = sleep
     }

@@ -351,7 +351,12 @@ extension CoreChecks {
                 do { _ = try raw.preciseGeneration(); throw CheckFailure(description: "Relative selector accepted") }
                 catch EnvironmentError.processChanged {}
             }
-            let executable = URL(fileURLWithPath: raw.executable).standardizedFileURL.path
+            // libproc reports the physical path. Foundation's standardizedFileURL can strip
+            // /private from /private/var or /private/tmp, and SwiftPM can use a build symlink.
+            // Resolve only our own test executable; production selectors must still match exactly.
+            guard let path = realpath(raw.executable, nil) else { throw CheckFailure(description: "Cannot resolve QA executable") }
+            defer { free(path) }
+            guard let executable = String(validatingCString: path) else { throw CheckFailure(description: "Invalid QA executable path") }
             let metadata = try DesktopProcessMetadata.parse("\(raw.pid) \(raw.parent) \(raw.uid) \(raw.started) \(executable)")
             let first = try metadata.preciseGeneration(), second = try metadata.preciseGeneration()
             try expect(first == second && first.startTimeMicroseconds != nil, "Microsecond generation is stable for the exact QA process")

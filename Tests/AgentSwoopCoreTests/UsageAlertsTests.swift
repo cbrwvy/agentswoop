@@ -380,6 +380,56 @@ final class UsageAlertEngineTests: XCTestCase {
         XCTAssertEqual(step(&engine, remaining: 90, at: 400), [], "the warning is no longer true and is not sent")
     }
 
+    func testWakeDropsMissingExpiredAndStaleWindowsButKeepsFreshOnes() {
+        let profiles = (0..<4).map { _ in Fixture() }
+        var engine = UsageAlertEngine()
+        let first = profiles.map { $0.snapshot([("primary", 90, 300)], at: base) }
+        _ = engine.evaluate(observations(first, now: base), settings: settings(), now: base)
+        engine.noteWake(at: base)
+        let measured = base.addingTimeInterval(5), due = base.addingTimeInterval(50)
+        let low = profiles.enumerated().map { index, profile in
+            profile.snapshot([("primary", 7, index == 1 ? 10 : 300)], at: measured, staleAfter: index == 2 ? 20 : 900)
+        }
+        XCTAssertEqual(engine.evaluate(observations(low, now: measured), settings: settings(), now: measured), [])
+        let current = observations(Array(low.dropFirst()), now: due)
+        let result = engine.evaluate(current, settings: settings(), now: due)
+        XCTAssertEqual(result.count, 1, "one profile was removed, one reset, one became stale")
+        guard case let .event(event)? = result.first else { return XCTFail("missing fresh event") }
+        XCTAssertEqual(event.key, profiles[3].key())
+        XCTAssertNil(engine.pendingDue)
+    }
+
+    func testWakeUsesLatestPercentageWithoutRepeatingTheCrossing() {
+        var engine = UsageAlertEngine()
+        _ = step(&engine, remaining: 80, at: 0)
+        engine.noteWake(at: base)
+        _ = step(&engine, remaining: 25, at: 5)
+        _ = step(&engine, remaining: 16, at: 20)
+        let result = step(&engine, remaining: 14, at: 50)
+        guard case let .event(event)? = result.first else { return XCTFail("missing queued warning") }
+        XCTAssertEqual(event.remainingPercent, 14)
+        XCTAssertEqual(event.resetsAt, base.addingTimeInterval(100_050))
+        XCTAssertEqual(step(&engine, remaining: 13, at: 55), [])
+    }
+
+    func testWakeRespectsChangedCategoriesAndThresholds() {
+        for changed in [settings { $0.categories.warning = false }, settings { $0.warningThreshold = 15 }] {
+            var engine = UsageAlertEngine()
+            _ = step(&engine, remaining: 80, at: 0)
+            engine.noteWake(at: base)
+            _ = step(&engine, remaining: 25, at: 5)
+            XCTAssertEqual(step(&engine, remaining: 25, at: 50, settings: changed), [])
+        }
+    }
+
+    func testWakeDoesNotAnnounceRecoveryIfUsageFellAgainWithWarningsMuted() {
+        var engine = UsageAlertEngine()
+        _ = step(&engine, remaining: 3, at: 0)
+        engine.noteWake(at: base)
+        _ = step(&engine, remaining: 90, at: 5)
+        XCTAssertEqual(step(&engine, remaining: 25, at: 50, settings: settings { $0.categories.warning = false }), [])
+    }
+
     func testBurstsAreCoalesced() {
         let events = (0..<5).map { index in
             UsageAlertEvent(key: Fixture().key("w\(index)"), kind: .warning, remainingPercent: 20, limitName: nil, windowMinutes: 300, resetsAt: nil, viaAntigravityCLI: false)
@@ -490,13 +540,14 @@ final class UsageAlertControllerTests: XCTestCase {
     }
     private final class Box { var value: [UsageSubject: UsageSnapshot] = [:] }
 
-    private func makeRig(center: FakeCenter = FakeCenter(), provider: ProviderID = .codex) -> Rig {
+    private func makeRig(center: FakeCenter = FakeCenter(), provider: ProviderID = .codex,
+                         sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .seconds(3_600)) }) -> Rig {
         let box = Box(), clock = Clock(), fixture = Fixture(provider)
         let name = "agentswoop.alertcontroller.\(UUID().uuidString)"
         let suite = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
         let controller = UsageAlertController(store: UsageAlertSettingsStore(defaults: suite), delivering: center,
-                                              snapshots: { box.value }, now: { clock.now }, sleep: { _ in try await Task.sleep(for: .seconds(3_600)) })
+                                              snapshots: { box.value }, now: { clock.now }, sleep: sleep)
         controller.providerName = { $0 == .antigravity ? "Antigravity" : "Codex" }
         controller.profileName = { _ in "Work" }
         return Rig(controller: controller, center: center, clock: clock, suite: suite, fixture: fixture, snapshots: box)
@@ -619,6 +670,46 @@ final class UsageAlertControllerTests: XCTestCase {
         feed(rig, remaining: 5, at: 1_000 + UsageAlertEngine.wakeHold + 5)
         await rig.controller.waitForDeliveries()
         XCTAssertEqual(rig.center.delivered.count, 1)
+    }
+
+    func testTurningNotificationsOffAndBackOnDoesNotResurrectAHeldAlert() async {
+        let rig = makeRig()
+        _ = await rig.controller.setNotificationsEnabled(true)
+        feed(rig, remaining: 80, at: 0)
+        rig.controller.noteWake()
+        feed(rig, remaining: 5, at: 5)
+        _ = await rig.controller.setNotificationsEnabled(false)
+        _ = await rig.controller.setNotificationsEnabled(true)
+        feed(rig, remaining: 5, at: 50)
+        await rig.controller.waitForDeliveries()
+        XCTAssertTrue(rig.center.delivered.isEmpty)
+    }
+
+    func testWakeKeepsOneFlushTimerForTheSameDeadline() async {
+        final class Probe: @unchecked Sendable {
+            private let lock = NSLock()
+            private var starts = 0, cancellations = 0
+            var counts: (Int, Int) { lock.withLock { (starts, cancellations) } }
+            func wait() async throws {
+                try await withTaskCancellationHandler {
+                    lock.withLock { starts += 1 }
+                    try await Task.sleep(nanoseconds: 60_000_000_000)
+                } onCancel: { self.lock.withLock { self.cancellations += 1 } }
+            }
+        }
+        let probe = Probe()
+        let rig = makeRig(sleep: { _ in try await probe.wait() })
+        _ = await rig.controller.setNotificationsEnabled(true)
+        feed(rig, remaining: 80, at: 0)
+        rig.controller.noteWake()
+        feed(rig, remaining: 5, at: 5)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while probe.counts.0 == 0, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertEqual(probe.counts.0, 1)
+        for _ in 0..<25 { rig.controller.snapshotsChanged() }
+        XCTAssertEqual(probe.counts.1, 0, "identical deadlines must not cancel and replace the timer")
+        _ = await rig.controller.setNotificationsEnabled(false)
+        XCTAssertEqual(probe.counts.1, 1, "silencing the pending events cancels the timer")
     }
 
     func testTestNotificationNeedsPermissionAndAnExplicitCall() async {

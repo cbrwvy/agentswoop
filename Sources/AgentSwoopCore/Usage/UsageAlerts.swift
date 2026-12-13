@@ -328,16 +328,26 @@ public struct UsageAlertEngine: Sendable {
     /// Time at which held events become due, if any are held.
     public var pendingDue: Date? { pending.isEmpty ? nil : holdUntil }
 
+    /// Pass all current observations, not just changes. A missing or stale window cannot
+    /// authorize a held notification, but its history is still needed to confirm recovery.
     public mutating func evaluate(_ observations: [UsageObservation], settings rawSettings: UsageAlertSettings, now: Date) -> [UsageAlertDelivery] {
         let settings = rawSettings.normalized
-        var found: [UsageAlertEvent] = []
+        var found: [UsageWindowKey: UsageAlertEvent] = [:]
         for observation in observations where observation.quality == .fresh {
-            if let known = states[observation.key], observation.measuredAt <= known.measuredAt { continue }
-            let raw = UsageAlertLevel.level(remaining: observation.remaining, settings: settings)
+            let remaining = observation.remaining
             guard let known = states[observation.key] else {
+                let raw = UsageAlertLevel.level(remaining: remaining, settings: settings)
                 states[observation.key] = State(level: raw, measuredAt: observation.measuredAt, peak: raw)
                 continue
             }
+            guard observation.measuredAt >= known.measuredAt else { continue }
+            // Rebuild the queue from live readings. Keep the crossing, not an obsolete
+            // percentage or reset time. A new crossing below replaces the old one by key.
+            if let held = pending[observation.key], stillApplies(held.kind, remaining: remaining, settings: settings) {
+                found[observation.key] = event(held.kind, for: observation)
+            }
+            guard observation.measuredAt > known.measuredAt else { continue }
+            let raw = UsageAlertLevel.level(remaining: remaining, settings: settings)
             var level = raw
             if raw < known.level {
                 // Leaving a level needs a margin above its threshold.
@@ -348,47 +358,53 @@ public struct UsageAlertEngine: Sendable {
             }
             let peak = max(known.peak, level)
             states[observation.key] = State(level: level, measuredAt: observation.measuredAt, peak: level == .healthy ? .healthy : peak)
-            if let held = pending[observation.key], level < alertLevel(of: held.kind) { pending[observation.key] = nil }
-            if let event = event(for: observation, from: known.level, to: level, peak: peak, settings: settings) { found.append(event) }
+            if let kind = crossing(from: known.level, to: level, peak: peak, categories: settings.categories) {
+                found[observation.key] = event(kind, for: observation)
+            }
         }
         guard settings.notificationsEnabled else { pending = [:]; return [] }
         if let hold = holdUntil, now < hold {
-            for event in found { pending[event.key] = event }
+            pending = found
             return []
         }
         holdUntil = nil
-        for event in pending.values where !found.contains(where: { $0.key == event.key }) { found.append(event) }
         pending = [:]
-        return Self.coalesce(found)
+        return Self.coalesce(Array(found.values))
     }
 
-    private func alertLevel(of kind: UsageAlertKind) -> UsageAlertLevel {
-        switch kind { case .recovered: .healthy; case .warning: .warning; case .critical: .critical; case .exhausted: .exhausted }
-    }
-
-    private func event(for observation: UsageObservation, from old: UsageAlertLevel, to new: UsageAlertLevel,
-                       peak: UsageAlertLevel, settings: UsageAlertSettings) -> UsageAlertEvent? {
-        func make(_ kind: UsageAlertKind) -> UsageAlertEvent {
-            UsageAlertEvent(key: observation.key, kind: kind, remainingPercent: Int(observation.remaining.rounded(.down)),
-                            limitName: observation.limitName, windowMinutes: observation.windowMinutes,
-                            resetsAt: observation.resetsAt, viaAntigravityCLI: observation.attribution == .antigravityCLI)
+    private func stillApplies(_ kind: UsageAlertKind, remaining: Double, settings: UsageAlertSettings) -> Bool {
+        let level = UsageAlertLevel.level(remaining: remaining, settings: settings)
+        switch kind {
+        case .recovered: return settings.categories.recovered && level == .healthy
+        case .warning: return settings.categories.warning && level >= .warning
+        case .critical: return settings.categories.critical && level >= .critical
+        case .exhausted: return settings.categories.exhausted && level == .exhausted
         }
-        let categories = settings.categories
+    }
+
+    private func event(_ kind: UsageAlertKind, for observation: UsageObservation) -> UsageAlertEvent {
+        UsageAlertEvent(key: observation.key, kind: kind, remainingPercent: Int(observation.remaining.rounded(.down)),
+                        limitName: observation.limitName, windowMinutes: observation.windowMinutes,
+                        resetsAt: observation.resetsAt, viaAntigravityCLI: observation.attribution == .antigravityCLI)
+    }
+
+    private func crossing(from old: UsageAlertLevel, to new: UsageAlertLevel,
+                          peak: UsageAlertLevel, categories: UsageNotificationCategories) -> UsageAlertKind? {
         if new > old {
             // The highest crossed level whose category is on; a skipped level is not announced separately.
             var level = new
             while level > old {
                 switch level {
-                case .exhausted where categories.exhausted: return make(.exhausted)
-                case .critical where categories.critical: return make(.critical)
-                case .warning where categories.warning: return make(.warning)
+                case .exhausted where categories.exhausted: return .exhausted
+                case .critical where categories.critical: return .critical
+                case .warning where categories.warning: return .warning
                 default: break
                 }
                 level = UsageAlertLevel(rawValue: level.rawValue - 1) ?? .healthy
             }
             return nil
         }
-        if new == .healthy, peak >= .critical, categories.recovered { return make(.recovered) }
+        if new == .healthy, peak >= .critical, categories.recovered { return .recovered }
         return nil
     }
 

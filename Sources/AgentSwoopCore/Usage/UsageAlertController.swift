@@ -23,6 +23,7 @@ public final class UsageAlertController {
     private var engine = UsageAlertEngine()
     private var deliveryTask: Task<Void, Never>?
     private var flushTask: Task<Void, Never>?
+    private var flushDue: Date?
 
     /// - Parameters:
     ///   - store: nil for disposable test storage (nothing is persisted).
@@ -48,6 +49,8 @@ public final class UsageAlertController {
         settings = next
         store?.save(next)
         permissionDenied = false
+        // A muted alert must not come back if the switch is turned on again before the next read.
+        if engine.pendingDue != nil { snapshotsChanged() }
         onChange?()
     }
 
@@ -109,13 +112,18 @@ public final class UsageAlertController {
     }
 
     private func scheduleFlush(at current: Date) {
+        let due = engine.pendingDue
+        guard due != flushDue else { return }
         flushTask?.cancel(); flushTask = nil
-        guard let due = engine.pendingDue else { return }
+        flushDue = due
+        guard let due else { return }
         let delay = max(1, due.timeIntervalSince(current) + 1)
         let sleep = self.sleep
         flushTask = Task { [weak self] in
             do { try await sleep(.seconds(delay)) } catch { return }
-            self?.snapshotsChanged()
+            guard !Task.isCancelled, let self else { return }
+            self.flushTask = nil; self.flushDue = nil
+            self.snapshotsChanged()
         }
     }
 
